@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>每日推送 - 管理后台</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body { font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif; background:#0a0a0a; color:#fff; min-height:100dvh; padding:20px 16px; }
+.container { max-width:600px; margin:0 auto; }
+h1 { font-size:20px; margin-bottom:20px; }
+.back { color:#667eea; text-decoration:none; font-size:13px; display:inline-block; margin-bottom:14px; }
+.card { background:#1a1a1a; border-radius:14px; padding:20px; margin-bottom:14px; }
+label { display:block; font-size:13px; color:#aaa; margin-bottom:4px; }
+input, select, textarea { width:100%; padding:10px; margin-bottom:10px; background:#2a2a2a; border:1px solid #333; border-radius:8px; color:#fff; font-size:14px; }
+.btn { width:100%; padding:12px; background:linear-gradient(135deg,#667eea,#764ba2); color:#fff; border:none; border-radius:8px; font-size:15px; font-weight:600; cursor:pointer; }
+.content-pick { max-height:240px; overflow-y:auto; margin-bottom:10px; }
+.pick-item { display:flex; align-items:center; gap:10px; padding:10px; background:#222; border:2px solid transparent; border-radius:8px; margin-bottom:6px; cursor:pointer; }
+.pick-item.selected { border-color:#667eea; background:rgba(102,126,234,0.1); }
+.pick-icon { font-size:22px; }
+.pick-info { flex:1; }
+.pick-info h4 { font-size:13px; }
+.pick-info span { font-size:11px; color:#888; }
+.today-card { background:linear-gradient(135deg,#1a1a2e,#16213e); border-radius:14px; padding:20px; text-align:center; }
+.today-card h2 { margin-bottom:6px; }
+.today-card .theme-badge { display:inline-block; padding:4px 14px; background:rgba(102,126,234,0.2); border-radius:12px; font-size:12px; color:#667eea; margin-bottom:8px; }
+</style>
+</head>
+<body>
+<div class="container">
+  <a href="/static/admin/index.html" class="back">← 返回仪表盘</a>
+  <h1>每日推送管理</h1>
+
+  <div class="card" id="todayCard">
+    <h3 style="margin-bottom:10px">今日推送</h3>
+    <div id="todayInfo">加载中...</div>
+  </div>
+
+  <div class="card">
+    <h3 style="margin-bottom:10px">设置推送</h3>
+    <label>日期</label>
+    <input type="date" id="feedDate">
+    <label>主题</label>
+    <input type="text" id="feedTheme" placeholder="如: 美好的一天">
+    <label>选择内容</label>
+    <div class="content-pick" id="contentPick">加载内容...</div>
+    <button class="btn" onclick="setDaily()">设置推送</button>
+  </div>
+</div>
+
+<script>
+let selectedContentId = null;
+
+async function loadToday() {
+  const res = await fetch('/api/daily');
+  const data = await res.json();
+  const c = data.content;
+  document.getElementById('todayInfo').innerHTML = c
+    ? `<div class="today-card">
+        <div class="theme-badge">${data.theme||'今日推荐'}</div>
+        <h2>${c.title}</h2>
+        <p style="color:#aaa;font-size:13px">${c.type} · ${c.category}</p>
+      </div>`
+    : '<p style="color:#666;text-align:center;padding:16px">今日尚未设置推送内容</p>';
+}
+
+async function loadContents() {
+  const res = await fetch('/api/contents');
+  const contents = await res.json();
+  document.getElementById('contentPick').innerHTML = contents.map(c => `
+    <div class="pick-item" onclick="selectContent('${c.id}')" id="cpick-${c.id}">
+      <div class="pick-icon">${c.type==='video'?'▶️':'💌'}</div>
+      <div class="pick-info">
+        <h4>${c.title}</h4>
+        <span>${c.type} · ${c.category}</span>
+      </div>
+    </div>
+  `).join('');
+}
+
+function selectContent(id) {
+  selectedContentId = id;
+  document.querySelectorAll('.pick-item').forEach(e => e.classList.remove('selected'));
+  document.getElementById('cpick-'+id).classList.add('selected');
+}
+
+async function setDaily() {
+  const date = document.getElementById('feedDate').value;
+  const theme = document.getElementById('feedTheme').value;
+  if (!date || !selectedContentId) { alert('请选择日期和内容'); return; }
+  try {
+    const res = await fetch(`/api/admin/daily?date=${date}&content_id=${selectedContentId}&theme=${encodeURIComponent(theme)}`, { method:'POST' });
+    if (!res.ok) throw new Error('设置失败');
+    alert('每日推送设置成功!');
+    loadToday();
+  } catch(e) { alert('错误: ' + e.message); }
+}
+
+document.getElementById('feedDate').value = new Date().toISOString().split('T')[0];
+loadToday();
+loadContents();
+</script>
+</body>
+</html>

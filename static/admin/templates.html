@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>模板管理 - 管理后台</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body { font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif; background:#0a0a0a; color:#fff; min-height:100dvh; padding:20px 16px; }
+.container { max-width:600px; margin:0 auto; }
+h1 { font-size:20px; margin-bottom:20px; }
+.back { color:#667eea; text-decoration:none; font-size:13px; display:inline-block; margin-bottom:14px; }
+.card { background:#1a1a1a; border-radius:14px; padding:20px; margin-bottom:14px; }
+label { display:block; font-size:13px; color:#aaa; margin-bottom:4px; }
+input, select, textarea { width:100%; padding:10px; margin-bottom:10px; background:#2a2a2a; border:1px solid #333; border-radius:8px; color:#fff; font-size:14px; }
+.btn { padding:10px 20px; background:linear-gradient(135deg,#667eea,#764ba2); color:#fff; border:none; border-radius:8px; font-size:14px; font-weight:600; cursor:pointer; }
+.btn-sm { padding:5px 12px; font-size:12px; }
+.btn-del { background:#ff4444; }
+.tpl-item { background:#222; border-radius:10px; padding:12px; margin-bottom:8px; display:flex; justify-content:space-between; align-items:center; }
+.tpl-info h4 { font-size:14px; margin-bottom:2px; }
+.tpl-info span { font-size:12px; color:#aaa; }
+</style>
+</head>
+<body>
+<div class="container">
+  <a href="/static/admin/index.html" class="back">← 返回仪表盘</a>
+  <h1>模板管理</h1>
+
+  <div class="card">
+    <h3 style="margin-bottom:10px">新增模板</h3>
+    <input type="text" id="tname" placeholder="模板名称 (如: 生日祝福卡片)">
+    <div style="display:flex;gap:8px">
+      <select id="ttype"><option value="card">卡片</option><option value="video">视频</option></select>
+      <select id="tcategory">
+        <option value="birthday">生日</option><option value="love">情话</option>
+        <option value="greeting">问候</option><option value="festival">节日</option>
+        <option value="other">其他</option>
+      </select>
+    </div>
+    <input type="text" id="tcover" placeholder="封面图URL (可选)">
+    <textarea id="tcontent" rows="3" placeholder="模板内容 (如: 亲爱的{name}，祝你生日快乐！🎂)"></textarea>
+    <button class="btn" onclick="createTemplate()">创建模板</button>
+  </div>
+
+  <div class="card">
+    <h3 style="margin-bottom:10px">模板列表</h3>
+    <div id="tplList">加载中...</div>
+  </div>
+</div>
+
+<script>
+async function loadTemplates() {
+  const res = await fetch('/api/admin/templates');
+  const tpls = await res.json();
+  if (tpls.length === 0) {
+    document.getElementById('tplList').innerHTML = '<p style="color:#666;text-align:center;padding:20px">暂无模板</p>';
+    return;
+  }
+  document.getElementById('tplList').innerHTML = tpls.map(t => `
+    <div class="tpl-item">
+      <div class="tpl-info">
+        <h4>${t.type==='video'?'🎬':'💌'} ${t.name}</h4>
+        <span>${t.category} · ${t.is_active?'启用':'停用'} · ${new Date(t.created_at).toLocaleDateString()}</span>
+      </div>
+      <div>
+        <button class="btn btn-sm btn-del" onclick="deleteTemplate('${t.id}')">删除</button>
+      </div>
+    </div>
+  `).join('');
+}
+
+async function createTemplate() {
+  const data = {
+    name: document.getElementById('tname').value,
+    type: document.getElementById('ttype').value,
+    category: document.getElementById('tcategory').value,
+    cover_url: document.getElementById('tcover').value,
+    content_structure: document.getElementById('tcontent').value
+  };
+  if (!data.name) { alert('请填写模板名称'); return; }
+  const res = await fetch('/api/admin/templates', {
+    method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data)
+  });
+  if (res.ok) { alert('创建成功'); loadTemplates(); }
+  else { alert('创建失败'); }
+}
+
+async function deleteTemplate(id) {
+  if (!confirm('确认删除?')) return;
+  await fetch(`/api/admin/templates/${id}`, { method:'DELETE' });
+  loadTemplates();
+}
+
+loadTemplates();
+</script>
+</body>
+</html>

@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>我的内容 - NFC Gift</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body { font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif; background:#0f0f0f; color:#fff; min-height:100dvh; padding:20px 16px; }
+.container { max-width:480px; margin:0 auto; }
+h1 { font-size:22px; margin-bottom:20px; text-align:center; }
+.card { background:#1a1a1a; border-radius:14px; padding:20px; margin-bottom:14px; }
+label { display:block; font-size:13px; color:#aaa; margin-bottom:6px; }
+input, select, textarea { width:100%; padding:11px; margin-bottom:12px; background:#2a2a2a; border:1px solid #333; border-radius:8px; color:#fff; font-size:15px; }
+.btn { width:100%; padding:12px; background:linear-gradient(135deg,#667eea,#764ba2); color:#fff; border:none; border-radius:8px; font-size:15px; font-weight:600; cursor:pointer; }
+.btn-sm { padding:8px 16px; font-size:13px; width:auto; }
+.content-item { background:#222; border-radius:10px; padding:14px; margin-bottom:8px; display:flex; align-items:center; gap:12px; }
+.content-icon { font-size:28px; width:44px; text-align:center; }
+.content-info { flex:1; }
+.content-info h4 { font-size:14px; margin-bottom:2px; }
+.content-info span { font-size:12px; color:#aaa; }
+.file-zone { border:2px dashed #333; border-radius:12px; padding:30px; text-align:center; margin-bottom:14px; cursor:pointer; }
+.file-zone:hover { border-color:#667eea; }
+.tpl-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:12px; }
+.tpl-item { background:#222; border-radius:10px; padding:12px; cursor:pointer; text-align:center; font-size:13px; }
+.tpl-item:hover { background:#2a2a2a; }
+.empty { text-align:center; color:#666; padding:30px; }
+nav { display:flex; gap:6px; margin-top:20px; }
+nav a { flex:1; padding:10px; text-align:center; background:#1a1a1a; color:#aaa; border-radius:8px; text-decoration:none; font-size:13px; }
+nav a.active { background:linear-gradient(135deg,#667eea,#764ba2); color:#fff; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>我的内容库</h1>
+
+  <div class="card">
+    <h3 style="margin-bottom:12px">快速创建</h3>
+    <div class="file-zone" id="dropZone">
+      <p>📹 点击或拖拽上传视频</p>
+      <input type="file" id="fileInput" accept="video/*,image/*" style="display:none">
+    </div>
+    <label>标题</label>
+    <input type="text" id="ctitle" placeholder="我的祝福">
+    <label>类型</label>
+    <select id="ctype">
+      <option value="video">视频</option>
+      <option value="card">卡片</option>
+    </select>
+    <label>分类</label>
+    <select id="ccategory">
+      <option value="greeting">问候</option>
+      <option value="birthday">生日</option>
+      <option value="love">情话</option>
+      <option value="other">其他</option>
+    </select>
+    <label>卡片内容 (card类型填写)</label>
+    <textarea id="ctext" rows="3" placeholder="写下祝福语..."></textarea>
+    <button class="btn" id="createBtn" onclick="quickCreate()">创建内容</button>
+  </div>
+
+  <div class="card">
+    <h3 style="margin-bottom:12px">模板快速生成</h3>
+    <div id="tplList"><div class="empty">加载模板...</div></div>
+  </div>
+
+  <div class="card">
+    <h3 style="margin-bottom:12px">我的内容</h3>
+    <div id="myContents"><div class="empty">加载中...</div></div>
+  </div>
+
+  <nav>
+    <a href="/static/user/index.html">首页</a>
+    <a href="/static/user/pair.html">配对</a>
+    <a href="/static/user/contents.html" class="active">内容</a>
+  </nav>
+</div>
+
+<script>
+const USER_ID = new URLSearchParams(window.location.search).get('user_id') || 'user-demo-001';
+let selectedFile = null;
+
+document.getElementById('dropZone').addEventListener('click', () => document.getElementById('fileInput').click());
+document.getElementById('fileInput').addEventListener('change', e => {
+  selectedFile = e.target.files[0];
+  if (selectedFile) document.getElementById('dropZone').innerHTML = `<p>${selectedFile.name}</p>`;
+});
+document.getElementById('dropZone').addEventListener('dragover', e => { e.preventDefault(); });
+document.getElementById('dropZone').addEventListener('drop', e => {
+  e.preventDefault();
+  selectedFile = e.dataTransfer.files[0];
+  if (selectedFile) document.getElementById('dropZone').innerHTML = `<p>${selectedFile.name}</p>`;
+});
+
+async function uploadFile() {
+  if (!selectedFile) return '';
+  const presignRes = await fetch('/api/upload/presign', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({ filename: selectedFile.name, type: 'video' })
+  });
+  const { upload_url, upload_id, file_url } = await presignRes.json();
+  await fetch(upload_url, { method:'PUT', body: selectedFile });
+  await fetch(`/api/upload/${upload_id}/complete`, { method:'POST' });
+  return file_url;
+}
+
+async function quickCreate() {
+  const title = document.getElementById('ctitle').value.trim();
+  const type = document.getElementById('ctype').value;
+  const category = document.getElementById('ccategory').value;
+  const text = document.getElementById('ctext').value.trim();
+  if (!title) { alert('请填写标题'); return; }
+
+  let contentUrl = text || '';
+  if (selectedFile) {
+    contentUrl = await uploadFile();
+  }
+  if (!contentUrl) contentUrl = text;
+
+  const res = await fetch('/api/contents', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({ type, title, content_url: contentUrl, category })
+  });
+  if (res.ok) {
+    alert('创建成功!');
+    document.getElementById('ctitle').value = '';
+    document.getElementById('ctext').value = '';
+    document.getElementById('dropZone').innerHTML = '<p>📹 点击或拖拽上传视频</p>';
+    selectedFile = null;
+    loadMyContents();
+  } else {
+    alert('创建失败');
+  }
+}
+
+async function useTemplate(tpl) {
+  let contentUrl = tpl.content_structure;
+  document.getElementById('ctitle').value = tpl.name;
+  document.getElementById('ctype').value = tpl.type;
+  document.getElementById('ccategory').value = tpl.category;
+  document.getElementById('ctext').value = tpl.content_structure;
+}
+
+async function loadMyContents() {
+  const res = await fetch(`/api/my/contents?user_id=${USER_ID}`);
+  const contents = await res.json();
+  if (contents.length === 0) {
+    document.getElementById('myContents').innerHTML = '<div class="empty">还没有内容，创建第一个吧</div>';
+    return;
+  }
+  document.getElementById('myContents').innerHTML = contents.map(c => `
+    <div class="content-item">
+      <div class="content-icon">${c.type==='video'?'▶️':'💌'}</div>
+      <div class="content-info">
+        <h4>${c.title}</h4>
+        <span>${c.type} · ${c.category} · ${new Date(c.created_at).toLocaleDateString()}</span>
+      </div>
+    </div>
+  `).join('');
+}
+
+async function loadTemplates() {
+  try {
+    const res = await fetch('/api/admin/templates');
+    const tpls = await res.json();
+    if (tpls.length === 0) {
+      document.getElementById('tplList').innerHTML = '<div class="empty">暂无模板</div>';
+      return;
+    }
+    document.getElementById('tplList').innerHTML = '<div class="tpl-grid">' + tpls.filter(t=>t.is_active).map(t => `
+      <div class="tpl-item" onclick="useTemplate(${JSON.stringify(t).replace(/"/g,'&quot;')})">
+        <div style="font-size:24px;margin-bottom:4px">${t.type==='video'?'🎬':'💌'}</div>
+        <div>${t.name}</div>
+        <div style="font-size:11px;color:#aaa">${t.category}</div>
+      </div>
+    `).join('') + '</div>';
+  } catch(e) { document.getElementById('tplList').innerHTML = '<div class="empty">无法加载模板</div>'; }
+}
+
+loadMyContents();
+loadTemplates();
+</script>
+</body>
+</html>

@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Content Gallery - NFC Gift</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  background: #0f0f0f; color: #fff; min-height: 100dvh; padding: 24px 16px;
+}
+.container { max-width: 480px; margin: 0 auto; }
+h1 { font-size: 24px; margin-bottom: 24px; text-align: center; }
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.card {
+  background: #1a1a1a; border-radius: 12px; overflow: hidden;
+  cursor: pointer; transition: transform 0.2s;
+}
+.card:hover { transform: scale(1.02); }
+.card-thumb {
+  width: 100%; height: 120px; background: linear-gradient(135deg, #667eea, #764ba2);
+  display: flex; align-items: center; justify-content: center; font-size: 32px;
+}
+.card-info { padding: 12px; }
+.card-info h3 { font-size: 14px; margin-bottom: 4px; }
+.card-info span { font-size: 12px; color: #aaa; }
+.empty { text-align: center; color: #aaa; padding: 60px 20px; }
+.empty p { margin-bottom: 16px; }
+.btn {
+  display: inline-block; padding: 12px 24px;
+  background: linear-gradient(135deg, #667eea, #764ba2);
+  color: #fff; border: none; border-radius: 8px;
+  font-size: 14px; font-weight: 600; cursor: pointer; text-decoration: none;
+}
+.bind-modal {
+  position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+  background: rgba(0,0,0,0.8); display: flex; align-items: center; justify-content: center;
+  z-index: 100;
+}
+.bind-card {
+  background: #1a1a1a; border-radius: 16px; padding: 24px; width: 90%; max-width: 360px;
+}
+.bind-card h2 { margin-bottom: 16px; }
+.bind-card input { width: 100%; padding: 12px; margin-bottom: 12px; background: #2a2a2a; border: 1px solid #333; border-radius: 8px; color: #fff; font-size: 16px; }
+.bind-card select { width: 100%; padding: 12px; margin-bottom: 12px; background: #2a2a2a; border: 1px solid #333; border-radius: 8px; color: #fff; font-size: 16px; }
+.bind-actions { display: flex; gap: 8px; }
+.bind-actions button { flex: 1; padding: 12px; border-radius: 8px; border: none; font-size: 14px; font-weight: 600; cursor: pointer; }
+.btn-primary { background: linear-gradient(135deg, #667eea, #764ba2); color: #fff; }
+.btn-cancel { background: #333; color: #fff; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>Content Gallery</h1>
+  <div class="grid" id="grid"></div>
+  <div class="empty" id="empty" style="display:none">
+    <p>No content yet</p>
+    <a href="/static/upload.html" class="btn">Upload Your First Video</a>
+  </div>
+</div>
+<div class="bind-modal" id="bindModal" style="display:none">
+  <div class="bind-card">
+    <h2>Bind NFC Tag</h2>
+    <input type="text" id="nfcIdInput" placeholder="NFC Tag ID">
+    <select id="modeSelect">
+      <option value="gift">Gift Mode (one-time)</option>
+      <option value="daily">Daily Mode (auto-update)</option>
+    </select>
+    <div class="bind-actions">
+      <button class="btn-cancel" onclick="closeModal()">Cancel</button>
+      <button class="btn-primary" id="confirmBind">Bind</button>
+    </div>
+  </div>
+</div>
+
+<script>
+let selectedContentId = null;
+
+async function load() {
+  const res = await fetch('/api/contents');
+  const contents = await res.json();
+  const grid = document.getElementById('grid');
+  const empty = document.getElementById('empty');
+
+  if (contents.length === 0) {
+    grid.innerHTML = '';
+    empty.style.display = 'block';
+    return;
+  }
+  empty.style.display = 'none';
+  grid.innerHTML = contents.map(c => `
+    <div class="card" onclick="selectContent('${c.id}')">
+      <div class="card-thumb">${c.type === 'video' ? '▶️' : '💌'}</div>
+      <div class="card-info">
+        <h3>${c.title || 'Untitled'}</h3>
+        <span>${c.type} · ${c.category || 'general'}</span>
+      </div>
+    </div>
+  `).join('');
+}
+
+function selectContent(id) {
+  selectedContentId = id;
+  document.getElementById('bindModal').style.display = 'flex';
+}
+
+function closeModal() {
+  document.getElementById('bindModal').style.display = 'none';
+  selectedContentId = null;
+}
+
+document.getElementById('confirmBind').addEventListener('click', async () => {
+  const nfcId = document.getElementById('nfcIdInput').value.trim();
+  const mode = document.getElementById('modeSelect').value;
+  if (!nfcId) { alert('Enter NFC ID'); return; }
+  try {
+    const res = await fetch('/api/nfc/bind', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ nfc_id: nfcId, mode, content_id: selectedContentId })
+    });
+    if (!res.ok) throw new Error('Bind failed');
+    const data = await res.json();
+    alert(`Bound! Test at: /static/nfc/index.html?id=${nfcId}`);
+    closeModal();
+  } catch (err) {
+    alert('Error: ' + err.message);
+  }
+});
+
+load();
+</script>
+</body>
+</html>

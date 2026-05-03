@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>我的 NFC - 用户中心</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body { font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif; background:#0f0f0f; color:#fff; min-height:100dvh; padding:20px 16px; }
+.container { max-width:480px; margin:0 auto; }
+h1 { font-size:22px; margin-bottom:20px; text-align:center; }
+.card { background:#1a1a1a; border-radius:14px; padding:20px; margin-bottom:14px; }
+.stats { display:flex; gap:12px; margin-bottom:14px; }
+.stat-box { flex:1; background:#1a1a1a; border-radius:12px; padding:16px; text-align:center; }
+.stat-num { font-size:28px; font-weight:700; background:linear-gradient(135deg,#667eea,#764ba2); -webkit-background-clip:text; -webkit-text-fill-color:transparent; }
+.stat-label { font-size:12px; color:#aaa; margin-top:4px; }
+.tag-item { display:flex; justify-content:space-between; align-items:center; padding:12px; background:#222; border-radius:10px; margin-bottom:8px; }
+.tag-id { font-size:14px; font-family:monospace; }
+.tag-mode { font-size:12px; padding:3px 10px; border-radius:12px; }
+.mode-gift { background:rgba(102,126,234,0.2); color:#667eea; }
+.mode-daily { background:rgba(118,75,162,0.2); color:#764ba2; }
+.mode-pair { background:rgba(255,107,107,0.2); color:#ff6b6b; }
+.empty { text-align:center; color:#666; padding:30px; }
+.btn { display:inline-block; padding:10px 20px; background:linear-gradient(135deg,#667eea,#764ba2); color:#fff; border:none; border-radius:8px; font-size:14px; font-weight:600; cursor:pointer; text-decoration:none; }
+.btn-sm { padding:6px 14px; font-size:12px; }
+.btn-outline { background:transparent; border:1px solid #667eea; color:#667eea; }
+nav { display:flex; gap:6px; margin-top:20px; }
+nav a { flex:1; padding:10px; text-align:center; background:#1a1a1a; color:#aaa; border-radius:8px; text-decoration:none; font-size:13px; }
+nav a.active { background:linear-gradient(135deg,#667eea,#764ba2); color:#fff; }
+.msg-alert { background:rgba(255,107,107,0.1); border:1px solid rgba(255,107,107,0.3); border-radius:10px; padding:12px; margin-bottom:10px; }
+.msg-alert p { font-size:13px; color:#ff6b6b; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>我的 NFC</h1>
+
+  <div class="stats" id="stats"></div>
+
+  <div class="card">
+    <h3 style="margin-bottom:12px">我的标签</h3>
+    <div id="bindings"><div class="empty">加载中...</div></div>
+  </div>
+
+  <div class="card">
+    <h3 style="margin-bottom:12px">配对消息</h3>
+    <div id="pairAlerts"></div>
+  </div>
+
+  <nav>
+    <a href="/static/user/index.html" class="active">首页</a>
+    <a href="/static/user/pair.html">配对</a>
+    <a href="/static/user/contents.html">内容</a>
+    <a href="/static/select.html">绑定</a>
+  </nav>
+</div>
+
+<script>
+const USER_ID = new URLSearchParams(window.location.search).get('user_id') || 'user-demo-001';
+
+async function load() {
+  try {
+    const [statsRes, bindingsRes, pairsRes] = await Promise.all([
+      fetch(`/api/my/stats?user_id=${USER_ID}`),
+      fetch(`/api/my/bindings?user_id=${USER_ID}`),
+      fetch(`/api/my/pairs?user_id=${USER_ID}`)
+    ]);
+    const stats = await statsRes.json();
+    const bindings = await bindingsRes.json();
+    const pairs = await pairsRes.json();
+
+    document.getElementById('stats').innerHTML = `
+      <div class="stat-box"><div class="stat-num">${stats.total_contents}</div><div class="stat-label">内容</div></div>
+      <div class="stat-box"><div class="stat-num">${stats.total_bindings}</div><div class="stat-label">标签</div></div>
+      <div class="stat-box"><div class="stat-num">${stats.total_pairs}</div><div class="stat-label">配对</div></div>
+    `;
+
+    if (bindings.length === 0) {
+      document.getElementById('bindings').innerHTML = '<div class="empty">还没有绑定标签<br><a href="/static/select.html" class="btn btn-sm" style="margin-top:10px">去绑定</a></div>';
+    } else {
+      document.getElementById('bindings').innerHTML = bindings.map(b => `
+        <div class="tag-item">
+          <div><span class="tag-id">${b.nfc_id}</span></div>
+          <span class="tag-mode mode-${b.mode}">${b.mode}</span>
+          <a href="/static/nfc/index.html?id=${b.nfc_id}" class="btn btn-sm btn-outline">预览</a>
+        </div>
+      `).join('');
+    }
+
+    if (pairs.length > 0) {
+      document.getElementById('pairAlerts').innerHTML = pairs.map(p => `
+        <div class="msg-alert">
+          <p>配对: ${p.tag_a_id} ↔ ${p.tag_b_id}</p>
+          <a href="/static/user/pair.html?pair_id=${p.id}&user_id=${USER_ID}" class="btn btn-sm" style="margin-top:8px">查看消息</a>
+        </div>
+      `).join('');
+    } else {
+      document.getElementById('pairAlerts').innerHTML = '<div class="empty">暂无配对<br><a href="/static/user/pair.html" class="btn btn-sm" style="margin-top:10px">创建配对</a></div>';
+    }
+  } catch(e) {
+    document.getElementById('bindings').innerHTML = '<div class="empty">需要先创建用户和绑定</div>';
+  }
+}
+load();
+</script>
+</body>
+</html>

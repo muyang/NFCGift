@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Upload - NFC Gift</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  background: #0f0f0f;
+  color: #fff;
+  min-height: 100dvh;
+  padding: 24px 16px;
+}
+.container { max-width: 480px; margin: 0 auto; }
+h1 { font-size: 24px; margin-bottom: 24px; text-align: center; }
+.card {
+  background: #1a1a1a;
+  border-radius: 16px;
+  padding: 24px;
+  margin-bottom: 16px;
+}
+label { display: block; font-size: 14px; color: #aaa; margin-bottom: 8px; }
+input, select, textarea {
+  width: 100%; padding: 12px; margin-bottom: 16px;
+  background: #2a2a2a; border: 1px solid #333;
+  border-radius: 8px; color: #fff; font-size: 16px;
+}
+.btn {
+  width: 100%; padding: 14px;
+  background: linear-gradient(135deg, #667eea, #764ba2);
+  color: #fff; border: none; border-radius: 8px;
+  font-size: 16px; font-weight: 600; cursor: pointer;
+}
+.btn:disabled { opacity: 0.5; }
+.file-zone {
+  border: 2px dashed #333; border-radius: 12px;
+  padding: 40px; text-align: center; margin-bottom: 16px;
+  cursor: pointer; transition: border-color 0.2s;
+}
+.file-zone:hover { border-color: #667eea; }
+.progress { margin-top: 16px; display: none; }
+.progress-bar {
+  height: 6px; background: #333; border-radius: 3px; overflow: hidden;
+}
+.progress-fill {
+  height: 100%; background: linear-gradient(90deg, #667eea, #764ba2);
+  width: 0%; transition: width 0.3s;
+}
+.result { margin-top: 16px; padding: 16px; background: #1a3a1a; border-radius: 8px; display: none; }
+.result a { color: #667eea; word-break: break-all; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>Upload Video</h1>
+  <div class="card">
+    <div class="file-zone" id="dropZone">
+      <p>Tap to select or drag video here</p>
+      <input type="file" id="fileInput" accept="video/*" style="display:none">
+    </div>
+    <label>Title</label>
+    <input type="text" id="title" placeholder="My Video">
+    <label>Category</label>
+    <select id="category">
+      <option value="greeting">Greeting</option>
+      <option value="birthday">Birthday</option>
+      <option value="love">Love</option>
+      <option value="other">Other</option>
+    </select>
+    <button class="btn" id="uploadBtn" disabled>Upload & Create Content</button>
+    <div class="progress" id="progress">
+      <p>Uploading...</p>
+      <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+    </div>
+    <div class="result" id="result"></div>
+  </div>
+  <p style="text-align:center"><a href="/static/select.html" style="color:#667eea">Browse Content</a></p>
+</div>
+
+<script>
+const dropZone = document.getElementById('dropZone');
+const fileInput = document.getElementById('fileInput');
+const uploadBtn = document.getElementById('uploadBtn');
+let selectedFile = null;
+
+dropZone.addEventListener('click', () => fileInput.click());
+dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.style.borderColor = '#667eea'; });
+dropZone.addEventListener('dragleave', () => dropZone.style.borderColor = '#333');
+dropZone.addEventListener('drop', e => {
+  e.preventDefault();
+  dropZone.style.borderColor = '#333';
+  handleFile(e.dataTransfer.files[0]);
+});
+fileInput.addEventListener('change', () => handleFile(fileInput.files[0]));
+
+function handleFile(file) {
+  if (!file) return;
+  selectedFile = file;
+  dropZone.innerHTML = `<p>${file.name}</p><p style="color:#aaa;font-size:14px;margin-top:8px">${(file.size/1024/1024).toFixed(1)} MB</p>`;
+  uploadBtn.disabled = false;
+}
+
+uploadBtn.addEventListener('click', async () => {
+  if (!selectedFile || !document.getElementById('title').value) return;
+  uploadBtn.disabled = true;
+  document.getElementById('progress').style.display = 'block';
+  document.getElementById('result').style.display = 'none';
+
+  try {
+    const presignRes = await fetch('/api/upload/presign', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ filename: selectedFile.name, type: 'video' })
+    });
+    const { upload_url, upload_id, file_url } = await presignRes.json();
+
+    const xhr = new XMLHttpRequest();
+    xhr.upload.onprogress = e => {
+      if (e.lengthComputable) {
+        document.getElementById('progressFill').style.width = (e.loaded/e.total*100) + '%';
+      }
+    };
+    await new Promise((resolve, reject) => {
+      xhr.open('PUT', upload_url);
+      xhr.onload = () => xhr.status === 200 ? resolve() : reject();
+      xhr.onerror = reject;
+      xhr.send(selectedFile);
+    });
+
+    await fetch(`/api/upload/${upload_id}/complete`, { method: 'POST' });
+
+    const contentRes = await fetch('/api/contents', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        type: 'video',
+        title: document.getElementById('title').value,
+        content_url: file_url,
+        category: document.getElementById('category').value
+      })
+    });
+    const content = await contentRes.json();
+
+    document.getElementById('progress').style.display = 'none';
+    document.getElementById('result').style.display = 'block';
+    document.getElementById('result').innerHTML =
+      `<p>Upload successful!</p><p>Content ID: <a href="/static/nfc/index.html?id=YOUR_NFC_ID">${content.id}</a></p><p>Use this ID to bind an NFC tag.</p>`;
+  } catch (err) {
+    alert('Upload failed: ' + err.message);
+    uploadBtn.disabled = false;
+    document.getElementById('progress').style.display = 'none';
+  }
+});
+</script>
+</body>
+</html>

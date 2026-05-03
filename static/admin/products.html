@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>产品管理 - 管理后台</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body { font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif; background:#0a0a0a; color:#fff; min-height:100dvh; padding:20px 16px; }
+.container { max-width:600px; margin:0 auto; }
+h1 { font-size:20px; margin-bottom:20px; }
+.back { color:#667eea; text-decoration:none; font-size:13px; display:inline-block; margin-bottom:14px; }
+.card { background:#1a1a1a; border-radius:14px; padding:20px; margin-bottom:14px; }
+label { display:block; font-size:13px; color:#aaa; margin-bottom:4px; }
+input, textarea { width:100%; padding:10px; margin-bottom:10px; background:#2a2a2a; border:1px solid #333; border-radius:8px; color:#fff; font-size:14px; }
+.btn { padding:10px 20px; background:linear-gradient(135deg,#667eea,#764ba2); color:#fff; border:none; border-radius:8px; font-size:14px; font-weight:600; cursor:pointer; }
+.btn-sm { padding:5px 12px; font-size:12px; }
+.btn-del { background:#ff4444; }
+.row { display:flex; gap:8px; }
+.row input { flex:1; }
+table { width:100%; border-collapse:collapse; font-size:13px; }
+th { text-align:left; padding:8px; border-bottom:1px solid #333; color:#aaa; font-weight:500; }
+td { padding:8px; border-bottom:1px solid #222; }
+.badge { display:inline-block; padding:2px 8px; border-radius:10px; font-size:11px; }
+.badge-active { background:rgba(102,187,102,0.2); color:#6b6; }
+.badge-inactive { background:rgba(255,100,100,0.2); color:#f66; }
+</style>
+</head>
+<body>
+<div class="container">
+  <a href="/static/admin/index.html" class="back">← 返回仪表盘</a>
+  <h1>产品管理</h1>
+
+  <div class="card">
+    <h3 style="margin-bottom:10px">新增产品</h3>
+    <div class="row">
+      <input type="text" id="pname" placeholder="产品名称">
+      <input type="text" id="psku" placeholder="SKU">
+    </div>
+    <div class="row">
+      <input type="number" id="pprice" placeholder="价格 (分)">
+      <input type="number" id="pstock" placeholder="库存">
+    </div>
+    <input type="text" id="pimage" placeholder="图片URL">
+    <textarea id="pdesc" rows="2" placeholder="产品描述"></textarea>
+    <button class="btn" onclick="createProduct()">创建产品</button>
+  </div>
+
+  <div class="card">
+    <h3 style="margin-bottom:10px">产品列表</h3>
+    <div id="productList">加载中...</div>
+  </div>
+</div>
+
+<script>
+async function loadProducts() {
+  const res = await fetch('/api/admin/products');
+  const products = await res.json();
+  if (products.length === 0) {
+    document.getElementById('productList').innerHTML = '<p style="color:#666;text-align:center;padding:20px">暂无产品</p>';
+    return;
+  }
+  document.getElementById('productList').innerHTML = `
+    <table>
+      <tr><th>名称</th><th>SKU</th><th>价格</th><th>库存</th><th>状态</th><th>操作</th></tr>
+      ${products.map(p => `
+        <tr>
+          <td>${p.name}</td>
+          <td style="font-family:monospace;font-size:12px">${p.sku}</td>
+          <td>¥${(p.price/100).toFixed(2)}</td>
+          <td>${p.stock}</td>
+          <td><span class="badge ${p.is_active?'badge-active':'badge-inactive'}">${p.is_active?'上架':'下架'}</span></td>
+          <td>
+            <button class="btn btn-sm" onclick="toggleProduct('${p.id}',${!p.is_active})">${p.is_active?'下架':'上架'}</button>
+            <button class="btn btn-sm btn-del" onclick="deleteProduct('${p.id}')">删除</button>
+          </td>
+        </tr>
+      `).join('')}
+    </table>`;
+}
+
+async function createProduct() {
+  const data = {
+    name: document.getElementById('pname').value,
+    sku: document.getElementById('psku').value,
+    price: parseInt(document.getElementById('pprice').value)||0,
+    stock: parseInt(document.getElementById('pstock').value)||0,
+    image_url: document.getElementById('pimage').value,
+    description: document.getElementById('pdesc').value
+  };
+  if (!data.name || !data.sku) { alert('请填写名称和SKU'); return; }
+  const res = await fetch('/api/admin/products', {
+    method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data)
+  });
+  if (res.ok) { alert('创建成功'); loadProducts(); }
+  else { alert('创建失败'); }
+}
+
+async function toggleProduct(id, isActive) {
+  await fetch(`/api/admin/products/${id}`, {
+    method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify({is_active:isActive})
+  });
+  loadProducts();
+}
+
+async function deleteProduct(id) {
+  if (!confirm('确认删除?')) return;
+  await fetch(`/api/admin/products/${id}`, { method:'DELETE' });
+  loadProducts();
+}
+
+loadProducts();
+</script>
+</body>
+</html>
