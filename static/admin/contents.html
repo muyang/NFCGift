@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>内容管理 - 管理后台</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body { font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif; background:#0a0a0a; color:#fff; min-height:100dvh; padding:20px 16px; }
+.container { max-width:960px; margin:0 auto; }
+.back { color:#aaa; text-decoration:none; font-size:13px; display:inline-block; margin-bottom:8px; }
+.back:hover { color:#fff; }
+h1 { font-size:22px; margin-bottom:20px; }
+.card { background:#1a1a1a; border-radius:14px; padding:20px; margin-bottom:14px; }
+label { display:block; font-size:13px; color:#aaa; margin-bottom:6px; margin-top:10px; }
+input, select, textarea { width:100%; padding:11px; background:#2a2a2a; border:1px solid #333; border-radius:8px; color:#fff; font-size:15px; margin-bottom:6px; }
+input[type="checkbox"] { width:auto; margin-right:6px; }
+.btn { padding:12px 24px; background:linear-gradient(135deg,#667eea,#764ba2); color:#fff; border:none; border-radius:8px; font-size:14px; font-weight:600; cursor:pointer; }
+.btn:hover { opacity:0.9; }
+.btn-sm { padding:6px 12px; font-size:12px; width:auto; }
+.btn-del { background:#c62828; }
+.btn-sm.btn-del { background:#c62828; }
+.badge { display:inline-block; padding:2px 8px; border-radius:4px; font-size:11px; }
+.badge-official { background:#667eea22; color:#667eea; }
+.mono { font-family:'SF Mono',monospace; font-size:12px; }
+.filter-bar { display:flex; gap:8px; margin-bottom:14px; }
+.filter-bar select { width:auto; min-width:120px; margin-bottom:0; }
+table { width:100%; border-collapse:collapse; font-size:13px; }
+th { text-align:left; padding:10px 8px; color:#aaa; font-weight:500; border-bottom:1px solid #333; }
+td { padding:8px; border-bottom:1px solid #1a1a1a; vertical-align:middle; }
+tr:hover td { background:#222; }
+.empty { text-align:center; color:#666; padding:30px; }
+.file-row { display:flex; gap:8px; align-items:center; }
+.file-row input { flex:1; margin-bottom:0; }
+.file-row .btn-sm { flex-shrink:0; margin-bottom:0; }
+/* Preview overlay */
+.preview-overlay { display:none; position:fixed; top:0; left:0; right:0; bottom:0; background:rgba(0,0,0,0.92); z-index:1000; justify-content:center; align-items:center; flex-direction:column; }
+.preview-overlay.active { display:flex; }
+.preview-overlay img, .preview-overlay video { max-width:90vw; max-height:80vh; border-radius:8px; }
+.preview-overlay .preview-close { position:absolute; top:20px; right:20px; width:40px; height:40px; background:#ffffff22; border:none; border-radius:50%; color:#fff; font-size:22px; cursor:pointer; line-height:40px; text-align:center; }
+.preview-overlay .preview-close:hover { background:#ffffff44; }
+.preview-overlay .preview-info { margin-top:12px; color:#aaa; font-size:13px; }
+</style>
+</head>
+<body>
+<div class="container">
+  <a href="/static/admin/index.html" class="back">← 返回仪表盘</a>
+  <h1>内容管理</h1>
+
+  <div class="card" id="editCard" style="display:none">
+    <h3 style="margin-bottom:10px">编辑内容</h3>
+    <input type="hidden" id="editId">
+    <label>标题</label>
+    <input type="text" id="editTitle" placeholder="内容标题">
+    <label>类型</label>
+    <select id="editType">
+      <option value="video">视频</option>
+      <option value="image">图片</option>
+      <option value="card">卡片</option>
+      <option value="text">文字</option>
+    </select>
+    <label>分类</label>
+    <select id="editCategory">
+      <option value="greeting">问候</option>
+      <option value="birthday">生日</option>
+      <option value="love">情话</option>
+      <option value="festival">节日</option>
+      <option value="other">其他</option>
+    </select>
+    <label>封面URL</label>
+    <input type="text" id="editCoverUrl" placeholder="https://...">
+    <label>内容文件</label>
+    <div class="file-row">
+      <input type="text" id="editContentUrl" style="flex:1" placeholder="http://localhost:8000/uploads/...">
+      <input type="file" id="editFileInput" style="display:none" accept="video/*,image/*">
+      <button class="btn btn-sm" id="reuploadBtn" onclick="document.getElementById('editFileInput').click()">重新上传</button>
+    </div>
+    <p id="reuploadStatus" style="font-size:12px;color:#888;margin-top:4px"></p>
+    <label style="margin-top:10px"><input type="checkbox" id="editOfficial"> 官方内容</label>
+    <div style="margin-top:14px;display:flex;gap:8px">
+      <button class="btn" onclick="updateContent()">保存修改</button>
+      <button class="btn" style="background:#333" onclick="document.getElementById('editCard').style.display='none'">取消</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3 style="margin-bottom:10px">内容列表</h3>
+    <div class="filter-bar">
+      <select id="filterType" onchange="loadContents()">
+        <option value="">全部类型</option>
+        <option value="video">视频</option>
+        <option value="image">图片</option>
+        <option value="card">卡片</option>
+        <option value="text">文字</option>
+      </select>
+      <select id="filterCategory" onchange="loadContents()">
+        <option value="">全部分类</option>
+        <option value="greeting">问候</option>
+        <option value="birthday">生日</option>
+        <option value="love">情话</option>
+        <option value="festival">节日</option>
+        <option value="other">其他</option>
+      </select>
+    </div>
+    <div style="overflow-x:auto">
+      <div id="contentList">加载中...</div>
+    </div>
+  </div>
+</div>
+
+<!-- Preview overlay -->
+<div class="preview-overlay" id="previewOverlay">
+  <button class="preview-close" onclick="closePreview()">✕</button>
+  <div id="previewContent"></div>
+  <div class="preview-info" id="previewInfo"></div>
+</div>
+
+<script>
+let editingFile = null;
+
+document.getElementById('editFileInput').addEventListener('change', e => {
+  editingFile = e.target.files[0];
+  if (editingFile) {
+    document.getElementById('reuploadStatus').textContent = '已选择: ' + editingFile.name;
+  }
+});
+
+document.getElementById('previewOverlay').addEventListener('click', function(e) {
+  if (e.target === this) closePreview();
+});
+
+function previewMedia(url, title, type) {
+  const overlay = document.getElementById('previewOverlay');
+  const content = document.getElementById('previewContent');
+  const info = document.getElementById('previewInfo');
+  info.textContent = title;
+  if (type === 'video' || url.match(/\.(mp4|webm|mov|mkv)(\?|$)/i)) {
+    content.innerHTML = `<video src="${url}" controls autoplay style="max-width:90vw;max-height:80vh;border-radius:8px"></video>`;
+  } else if (type === 'image' || url.match(/\.(jpg|jpeg|png|gif|webp|svg)(\?|$)/i)) {
+    content.innerHTML = `<img src="${url}" alt="${title}">`;
+  } else {
+    content.innerHTML = `<p style="color:#aaa">不支持预览此类型，请直接访问：<br><a href="${url}" target="_blank" style="color:#667eea">${url}</a></p>`;
+  }
+  overlay.classList.add('active');
+}
+
+function closePreview() {
+  const overlay = document.getElementById('previewOverlay');
+  document.getElementById('previewContent').innerHTML = '';
+  overlay.classList.remove('active');
+}
+
+function detectMediaType(c) {
+  const url = c.content_url || '';
+  if (c.type === 'video' || url.match(/\.(mp4|webm|mov|mkv)(\?|$)/i)) return 'video';
+  if (c.type === 'image' || url.match(/\.(jpg|jpeg|png|gif|webp|svg)(\?|$)/i)) return 'image';
+  if (c.type === 'card' || url.match(/\.html?(\?|$)/i)) return 'card';
+  if (c.type === 'text') return 'text';
+  return 'other';
+}
+
+function typeIcon(t) {
+  return t==='video'?'🎬':t==='image'?'🖼️':t==='card'?'💌':'📝';
+}
+
+async function loadContents() {
+  const type = document.getElementById('filterType').value;
+  const category = document.getElementById('filterCategory').value;
+  let url = '/api/admin/contents?limit=200';
+  if (type) url += `&type=${encodeURIComponent(type)}`;
+  if (category) url += `&category=${encodeURIComponent(category)}`;
+
+  try {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error('Failed');
+    const contents = await res.json();
+    if (contents.length === 0) {
+      document.getElementById('contentList').innerHTML = '<div class="empty">暂无内容</div>';
+      return;
+    }
+    document.getElementById('contentList').innerHTML = `
+      <table>
+        <thead>
+          <tr><th>ID</th><th>预览</th><th>类型</th><th>标题</th><th>分类</th><th>官方</th><th>创建时间</th><th>操作</th></tr>
+        </thead>
+        <tbody>
+          ${contents.map(c => {
+            const mime = detectMediaType(c);
+            const previewBtn = (mime === 'video' || mime === 'image')
+              ? `<button class="btn btn-sm" onclick="previewMedia('${c.content_url}','${(c.title||'').replace(/'/g,"\\'")}','${mime}')" title="预览">👁️</button>`
+              : '';
+            return `
+            <tr>
+              <td class="mono" title="${c.id}">${c.id.substring(0,8)}</td>
+              <td>${previewBtn}</td>
+              <td>${typeIcon(mime)} ${mime}</td>
+              <td>${c.title||'(无标题)'}</td>
+              <td>${c.category||'-'}</td>
+              <td>${c.is_official?'<span class="badge badge-official">官方</span>':''}</td>
+              <td>${new Date(c.created_at).toLocaleDateString()}</td>
+              <td style="white-space:nowrap">
+                <button class="btn btn-sm" onclick="editContent('${c.id}')">编辑</button>
+                <button class="btn btn-sm btn-del" onclick="deleteContent('${c.id}')">删除</button>
+              </td>
+            </tr>
+          `}).join('')}
+        </tbody>
+      </table>`;
+  } catch(e) {
+    document.getElementById('contentList').innerHTML = '<div class="empty" style="color:#f44">加载失败，请刷新重试</div>';
+  }
+}
+
+async function editContent(id) {
+  try {
+    const res = await fetch(`/api/contents/${id}`);
+    if (!res.ok) throw new Error('Not found');
+    const c = await res.json();
+    document.getElementById('editId').value = c.id;
+    document.getElementById('editTitle').value = c.title || '';
+    document.getElementById('editType').value = c.type || 'video';
+    document.getElementById('editCategory').value = c.category || 'other';
+    document.getElementById('editCoverUrl').value = c.cover_url || '';
+    document.getElementById('editContentUrl').value = c.content_url || '';
+    document.getElementById('editOfficial').checked = !!c.is_official;
+    document.getElementById('editCard').style.display = 'block';
+    document.getElementById('editCard').scrollIntoView({behavior:'smooth'});
+    editingFile = null;
+    document.getElementById('reuploadStatus').textContent = '';
+  } catch(e) {
+    alert('无法加载内容详情');
+  }
+}
+
+async function uploadReplacement() {
+  if (!editingFile) return document.getElementById('editContentUrl').value;
+  try {
+    const presignRes = await fetch('/api/upload/presign', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ filename: editingFile.name, type: 'video' })
+    });
+    if (!presignRes.ok) throw new Error('Presign failed');
+    const { upload_url, upload_id, file_url } = await presignRes.json();
+    await fetch(upload_url, { method:'PUT', body: editingFile });
+    await fetch(`/api/upload/${upload_id}/complete`, { method:'POST' });
+    editingFile = null;
+    document.getElementById('reuploadStatus').textContent = '上传完成';
+    return file_url;
+  } catch(e) {
+    alert('文件上传失败');
+    return document.getElementById('editContentUrl').value;
+  }
+}
+
+async function updateContent() {
+  const id = document.getElementById('editId').value;
+  let contentUrl = document.getElementById('editContentUrl').value;
+  if (editingFile) {
+    contentUrl = await uploadReplacement();
+  }
+  const body = {
+    title: document.getElementById('editTitle').value,
+    type: document.getElementById('editType').value,
+    category: document.getElementById('editCategory').value,
+    cover_url: document.getElementById('editCoverUrl').value,
+    content_url: contentUrl,
+    is_official: document.getElementById('editOfficial').checked
+  };
+  try {
+    const res = await fetch(`/api/admin/contents/${id}`, {
+      method:'PUT', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify(body)
+    });
+    if (res.ok) {
+      alert('已更新');
+      document.getElementById('editCard').style.display = 'none';
+      loadContents();
+    } else {
+      const err = await res.text();
+      alert('更新失败: ' + err);
+    }
+  } catch(e) {
+    alert('更新失败');
+  }
+}
+
+async function deleteContent(id) {
+  if (!confirm(`确认删除内容 ${id.substring(0,8)}... ?`)) return;
+  try {
+    const res = await fetch(`/api/admin/contents/${id}`, { method:'DELETE' });
+    if (res.ok) {
+      loadContents();
+    } else {
+      alert('删除失败');
+    }
+  } catch(e) {
+    alert('删除失败');
+  }
+}
+
+loadContents();
+</script>
+</body>
+</html>

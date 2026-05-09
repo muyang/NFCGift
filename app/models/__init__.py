@@ -7,8 +7,10 @@ from app.models.daily_feed import DailyFeed
 from app.models.pair import NFCPair, PairMessage
 from app.models.product import Product
 from app.models.template import Template
+from app.models.url_route import URLRoute
 
 __all__ = [
     "User", "NFCTag", "NFCBinding", "Content", "UserUpload",
     "DailyFeed", "NFCPair", "PairMessage", "Product", "Template",
+    "URLRoute",
 ]

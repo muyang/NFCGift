@@ -22,12 +22,15 @@ class NFCResolveResponse(BaseModel):
     nfc_id: str
     mode: str
     content: Optional[ContentResponse] = None
+    uid: Optional[str] = None
+    url: Optional[str] = None
 
 
 class NFCBindRequest(BaseModel):
     nfc_id: str
     mode: str = "gift"
-    content_id: UUID
+    content_id: Optional[UUID] = None
+    url: Optional[str] = None
 
 
 class NFCBindResponse(BaseModel):

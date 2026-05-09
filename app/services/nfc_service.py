@@ -19,17 +19,27 @@ async def resolve_nfc(db: AsyncSession, nfc_id: str) -> dict:
     if cached:
         return cached
 
+    # Try exact ID match first, then UID match
     tag = await db.get(NFCTag, nfc_id)
     if not tag:
-        return {"nfc_id": nfc_id, "mode": "unknown", "content": None}
+        uid_result = await db.execute(
+            select(NFCTag).where(NFCTag.uid == nfc_id)
+        )
+        tag = uid_result.scalar_one_or_none()
+    if not tag:
+        return {"nfc_id": nfc_id, "mode": "unknown", "content": None, "uid": None, "url": None}
 
+    nfc_id = tag.id  # Use canonical ID after UID lookup
     binding_result = await db.execute(
         select(NFCBinding).where(NFCBinding.nfc_id == nfc_id)
     )
     binding = binding_result.scalar_one_or_none()
 
     if not binding:
-        return {"nfc_id": nfc_id, "mode": "unbound", "content": None}
+        return {
+            "nfc_id": nfc_id, "mode": "unbound", "content": None,
+            "uid": tag.uid, "url": tag.url,
+        }
 
     if binding.mode == "daily":
         today = date.today()
@@ -42,12 +52,13 @@ async def resolve_nfc(db: AsyncSession, nfc_id: str) -> dict:
             content = await db.get(Content, daily.content_id)
         result = {
             "nfc_id": nfc_id,
+            "uid": tag.uid,
+            "url": tag.url,
             "mode": "daily",
             "content": _content_to_dict(content) if content else None,
         }
         await cache.cache_set(f"nfc:{nfc_id}", result, ttl=30)
     else:
-        # Check for pair message first (partner push takes priority)
         pair_content = await get_latest_pair_message(db, nfc_id)
         content = None
         effective_mode = binding.mode
@@ -55,6 +66,8 @@ async def resolve_nfc(db: AsyncSession, nfc_id: str) -> dict:
             effective_mode = "pair"
             result = {
                 "nfc_id": nfc_id,
+                "uid": tag.uid,
+                "url": tag.url,
                 "mode": effective_mode,
                 "content": pair_content,
             }
@@ -62,12 +75,16 @@ async def resolve_nfc(db: AsyncSession, nfc_id: str) -> dict:
             content = await db.get(Content, binding.content_id)
             result = {
                 "nfc_id": nfc_id,
+                "uid": tag.uid,
+                "url": tag.url,
                 "mode": effective_mode,
                 "content": _content_to_dict(content) if content else None,
             }
         else:
             result = {
                 "nfc_id": nfc_id,
+                "uid": tag.uid,
+                "url": tag.url,
                 "mode": effective_mode,
                 "content": None,
             }
@@ -77,14 +94,34 @@ async def resolve_nfc(db: AsyncSession, nfc_id: str) -> dict:
 
 
 async def bind_nfc(
-    db: AsyncSession, nfc_id: str, mode: str, content_id: uuid.UUID, user_id: Optional[uuid.UUID] = None
+    db: AsyncSession, nfc_id: str, mode: str, content_id: Optional[uuid.UUID] = None,
+    url: Optional[str] = None, user_id: Optional[uuid.UUID] = None
 ) -> NFCBinding:
+    if not content_id and not url:
+        raise ValueError("Either content_id or url must be provided")
+
     tag = await db.get(NFCTag, nfc_id)
     if not tag:
         tag = NFCTag(id=nfc_id, status="bound")
         db.add(tag)
     else:
         tag.status = "bound"
+
+    # If url is provided, create a URL-type content record
+    if url and not content_id:
+        url_content = Content(
+            type="url",
+            title=url,
+            content_url=url,
+            created_by=user_id,
+        )
+        db.add(url_content)
+        await db.flush()
+        content_id = url_content.id
+
+    # Update tag's url field if provided
+    if url:
+        tag.url = url
 
     binding_result = await db.execute(
         select(NFCBinding).where(NFCBinding.nfc_id == nfc_id)

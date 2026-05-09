@@ -6,7 +6,7 @@ class Settings(BaseSettings):
     redis_url: str = ""
     upload_dir: str = "uploads"
     static_dir: str = "static"
-    cdn_base_url: str = "http://localhost:8000"
+    cdn_base_url: str = "http://192.168.0.112:8000"
     nfc_cache_ttl: int = 300
     daily_cache_ttl: int = 60
 

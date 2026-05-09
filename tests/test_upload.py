@@ -24,8 +24,11 @@ async def test_upload_file(client):
     upload_data = presign_res.json()
 
     mp4_bytes = b"\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42" + b"\x00" * 100
-    files = {"file": ("test_video.mp4", mp4_bytes, "video/mp4")}
-    upload_res = await client.put(upload_data["upload_url"], files=files)
+    upload_res = await client.put(
+        upload_data["upload_url"],
+        content=mp4_bytes,
+        headers={"Content-Type": "video/mp4"},
+    )
     assert upload_res.status_code == 200
 
 

@@ -1,5 +1,7 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
+from typing import Optional
+from uuid import UUID
 
 from app.database import get_db
 from app.schemas.nfc import NFCResolveResponse, NFCBindRequest, NFCBindResponse
@@ -17,8 +19,12 @@ async def get_nfc_content(nfc_id: str, db: AsyncSession = Depends(get_db)):
 
 
 @router.post("/bind", response_model=NFCBindResponse, status_code=201)
-async def bind_nfc_tag(body: NFCBindRequest, db: AsyncSession = Depends(get_db)):
+async def bind_nfc_tag(
+    body: NFCBindRequest,
+    user_id: Optional[UUID] = Query(None),
+    db: AsyncSession = Depends(get_db),
+):
     binding = await nfc_service.bind_nfc(
-        db, body.nfc_id, body.mode, body.content_id
+        db, body.nfc_id, body.mode, body.content_id, body.url, user_id
     )
     return binding

@@ -1,3 +1,4 @@
+from typing import Optional
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -11,7 +12,11 @@ router = APIRouter(prefix="/api/contents", tags=["contents"])
 
 
 @router.post("", response_model=ContentResponse, status_code=201)
-async def create_content(body: ContentCreateRequest, db: AsyncSession = Depends(get_db)):
+async def create_content(
+    body: ContentCreateRequest,
+    user_id: Optional[UUID] = Query(None),
+    db: AsyncSession = Depends(get_db),
+):
     content = await content_service.create_content(
         db,
         type=body.type,
@@ -20,6 +25,7 @@ async def create_content(body: ContentCreateRequest, db: AsyncSession = Depends(
         content_url=body.content_url,
         category=body.category,
         is_official=body.is_official,
+        created_by=user_id,
     )
     return content
 

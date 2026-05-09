@@ -77,7 +77,31 @@ nav a.active { background:linear-gradient(135deg,#667eea,#764ba2); color:#fff; }
 </div>
 
 <script>
-const USER_ID = new URLSearchParams(window.location.search).get('user_id') || 'user-demo-001';
+let CURRENT_USER_ID = null;
+let userPromise = null;
+
+async function getUserId() {
+  if (CURRENT_USER_ID) return CURRENT_USER_ID;
+  if (!userPromise) {
+    userPromise = (async () => {
+      let id = localStorage.getItem('nfc_user_id');
+      if (id) return id;
+      const email = 'user_' + Date.now() + '@nfc.local';
+      const res = await fetch('/api/my/users', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email })
+      });
+      const user = await res.json();
+      localStorage.setItem('nfc_user_id', user.id);
+      return user.id;
+    })();
+  }
+  const id = await userPromise;
+  CURRENT_USER_ID = id;
+  return id;
+}
+
 let selectedFile = null;
 
 document.getElementById('dropZone').addEventListener('click', () => document.getElementById('fileInput').click());
@@ -94,7 +118,8 @@ document.getElementById('dropZone').addEventListener('drop', e => {
 
 async function uploadFile() {
   if (!selectedFile) return '';
-  const presignRes = await fetch('/api/upload/presign', {
+  const userId = await getUserId();
+  const presignRes = await fetch(`/api/upload/presign?user_id=${userId}`, {
     method:'POST', headers:{'Content-Type':'application/json'},
     body: JSON.stringify({ filename: selectedFile.name, type: 'video' })
   });
@@ -117,7 +142,8 @@ async function quickCreate() {
   }
   if (!contentUrl) contentUrl = text;
 
-  const res = await fetch('/api/contents', {
+  const userId = await getUserId();
+  const res = await fetch(`/api/contents?user_id=${userId}`, {
     method:'POST', headers:{'Content-Type':'application/json'},
     body: JSON.stringify({ type, title, content_url: contentUrl, category })
   });
@@ -142,21 +168,27 @@ async function useTemplate(tpl) {
 }
 
 async function loadMyContents() {
-  const res = await fetch(`/api/my/contents?user_id=${USER_ID}`);
-  const contents = await res.json();
-  if (contents.length === 0) {
-    document.getElementById('myContents').innerHTML = '<div class="empty">还没有内容，创建第一个吧</div>';
-    return;
-  }
-  document.getElementById('myContents').innerHTML = contents.map(c => `
-    <div class="content-item">
-      <div class="content-icon">${c.type==='video'?'▶️':'💌'}</div>
-      <div class="content-info">
-        <h4>${c.title}</h4>
-        <span>${c.type} · ${c.category} · ${new Date(c.created_at).toLocaleDateString()}</span>
+  try {
+    const userId = await getUserId();
+    const res = await fetch(`/api/my/contents?user_id=${userId}`);
+    if (!res.ok) throw new Error('Failed');
+    const contents = await res.json();
+    if (contents.length === 0) {
+      document.getElementById('myContents').innerHTML = '<div class="empty">还没有内容，创建第一个吧</div>';
+      return;
+    }
+    document.getElementById('myContents').innerHTML = contents.map(c => `
+      <div class="content-item">
+        <div class="content-icon">${c.type==='video'?'▶️':'💌'}</div>
+        <div class="content-info">
+          <h4>${c.title}</h4>
+          <span>${c.type} · ${c.category} · ${new Date(c.created_at).toLocaleDateString()}</span>
+        </div>
       </div>
-    </div>
-  `).join('');
+    `).join('');
+  } catch(e) {
+    document.getElementById('myContents').innerHTML = '<div class="empty">加载失败，请刷新重试</div>';
+  }
 }
 
 async function loadTemplates() {

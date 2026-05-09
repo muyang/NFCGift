@@ -47,3 +47,39 @@ async def list_contents(
 
 async def get_content(db: AsyncSession, content_id: uuid.UUID) -> Optional[Content]:
     return await db.get(Content, content_id)
+
+
+async def update_content(
+    db: AsyncSession, content_id: uuid.UUID, data: dict
+) -> Optional[Content]:
+    content = await db.get(Content, content_id)
+    if not content:
+        return None
+    for key, value in data.items():
+        if value is not None:
+            setattr(content, key, value)
+    await db.commit()
+    await db.refresh(content)
+    return content
+
+
+async def delete_content(db: AsyncSession, content_id: uuid.UUID) -> bool:
+    import os
+    from app.config import settings
+
+    content = await db.get(Content, content_id)
+    if not content:
+        return False
+    for field in ("cover_url", "content_url"):
+        url = getattr(content, field, "")
+        if url and "/uploads/" in url:
+            stored_name = url.rsplit("/", 1)[-1]
+            file_path = os.path.join(settings.upload_dir, stored_name)
+            try:
+                if os.path.exists(file_path):
+                    os.remove(file_path)
+            except Exception:
+                pass
+    await db.delete(content)
+    await db.commit()
+    return True

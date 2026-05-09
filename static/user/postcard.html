@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>明信片编辑器 - NFC Gift</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#0f0f0f;color:#fff;min-height:100dvh}
+.header{background:#1a1a1a;padding:12px 16px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #222}
+.header h1{font-size:18px}
+.btn{padding:10px 20px;border:none;border-radius:8px;font-size:14px;font-weight:600;cursor:pointer}
+.btn-primary{background:linear-gradient(135deg,#667eea,#764ba2);color:#fff}
+.btn-danger{background:#c62828;color:#fff;padding:4px 10px;font-size:11px}
+.btn-sm{padding:6px 12px;font-size:12px}
+.main{display:flex;height:calc(100dvh - 50px)}
+.sidebar{width:200px;background:#1a1a1a;overflow-y:auto;border-right:1px solid #222;padding:8px}
+.sidebar h3{font-size:12px;color:#aaa;margin:10px 0 6px;text-transform:uppercase;letter-spacing:1px}
+.mat-item{display:inline-flex;align-items:center;justify-content:center;width:48px;height:48px;margin:3px;border-radius:8px;cursor:grab;border:2px solid transparent;transition:border .2s;user-select:none;position:relative}
+.mat-item:hover{border-color:#667eea}
+.mat-item.bg-item{width:80px;height:36px;border-radius:6px;font-size:10px;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,0.3)}
+.mat-item.stamp-item{background:#fff;color:#333;font-size:9px;text-align:center;flex-direction:column;border:2px dashed #999}
+.mat-item.postmark-item{border-radius:50%;width:50px;height:50px;font-size:9px;text-align:center;font-weight:bold}
+.mat-item.sticker-item{font-size:26px}
+.canvas-area{flex:1;display:flex;align-items:center;justify-content:center;background:#222;padding:20px;flex-direction:column}
+.canvas-wrap{position:relative;box-shadow:0 8px 32px rgba(0,0,0,0.5);border-radius:8px;overflow:hidden}
+.canvas{position:relative;width:430px;height:300px;background:#fff}
+.canvas-element{position:absolute;cursor:move;user-select:none}
+.canvas-element.selected{outline:2px solid #667eea;outline-offset:2px;z-index:10}
+.canvas-element .delete-btn{position:absolute;top:-10px;right:-10px;display:none;z-index:20}
+.canvas-element.selected .delete-btn{display:block}
+.panel{border-top:1px solid #222;padding:12px 16px;background:#1a1a1a;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.panel label{font-size:12px;color:#aaa;margin-right:4px}
+.panel input,.panel textarea{background:#2a2a2a;border:1px solid #333;color:#fff;padding:8px 10px;border-radius:6px;font-size:13px}
+.panel input{width:180px}
+.panel textarea{width:200px;height:40px;resize:none}
+.editor-hint{color:#aaa;font-size:12px;text-align:center;padding:10px}
+.editor-hint span{color:#667eea}
+</style>
+</head>
+<body>
+<div class="header">
+  <h1>明信片编辑器</h1>
+  <div style="display:flex;gap:8px">
+    <button class="btn btn-sm" style="background:#333;color:#fff" onclick="clearCanvas()">清空画布</button>
+    <button class="btn btn-primary" onclick="savePostcard()">保存明信片</button>
+  </div>
+</div>
+
+<div class="main">
+  <div class="sidebar" id="sidebar"></div>
+
+  <div class="canvas-area">
+    <div class="canvas-wrap">
+      <div class="canvas" id="canvas"
+           ondragover="handleDragOver(event)"
+           ondrop="handleDrop(event)">
+      </div>
+    </div>
+    <div class="editor-hint">从左侧<span>拖拽素材</span>到画布 · 拖动画布内元素<span>调整位置</span> · 点击选中按<span>Delete</span>删除</div>
+  </div>
+</div>
+
+<div class="panel">
+  <label>祝福语:</label>
+  <input type="text" id="message" placeholder="生日快乐！" maxlength="60">
+  <label>署名:</label>
+  <input type="text" id="author" placeholder="你的名字" maxlength="20">
+</div>
+
+<script>
+const USER_ID = new URLSearchParams(window.location.search).get('user_id') || '';
+let selectedEl = null;
+let materials = null;
+let elCounter = 0;
+
+function apiUserParam() {
+  const id = new URLSearchParams(window.location.search).get('user_id');
+  return id ? `?user_id=${encodeURIComponent(id)}` : '';
+}
+
+// Load materials from API
+async function loadMaterials() {
+  try {
+    const res = await fetch('/api/my/materials');
+    materials = await res.json();
+    renderSidebar();
+  } catch(e) {
+    // Fallback inline materials
+    materials = {
+      backgrounds: [{id:"bg1",name:"默认白",css:"#fff"}],
+      stamps: [], postmarks: [], stickers: [], fonts: []
+    };
+    renderSidebar();
+  }
+}
+
+function renderSidebar() {
+  const s = document.getElementById('sidebar');
+  let html = '';
+
+  // Backgrounds
+  html += '<h3>背景</h3>';
+  (materials.backgrounds||[]).forEach(bg => {
+    html += `<div class="mat-item bg-item" style="background:${bg.css}" draggable="true"
+      data-type="background" data-value="${bg.css.replace(/"/g,'&quot;')}"
+      ondragstart="handleDragStart(event)">${bg.name}</div>`;
+  });
+
+  // Stamps
+  html += '<h3>邮票</h3>';
+  (materials.stamps||[]).forEach(st => {
+    html += `<div class="mat-item stamp-item" style="color:${st.color}" draggable="true"
+      data-type="stamp" data-value='${JSON.stringify(st).replace(/'/g,"&#39;")}'
+      ondragstart="handleDragStart(event)">📮<span style="font-size:8px">${st.text}</span></div>`;
+  });
+
+  // Postmarks
+  html += '<h3>邮戳</h3>';
+  (materials.postmarks||[]).forEach(pm => {
+    html += `<div class="mat-item postmark-item" style="border:2px solid ${pm.color};color:${pm.color}" draggable="true"
+      data-type="postmark" data-value='${JSON.stringify(pm).replace(/'/g,"&#39;")}'
+      ondragstart="handleDragStart(event)">${pm.text}</div>`;
+  });
+
+  // Stickers
+  html += '<h3>贴纸</h3>';
+  (materials.stickers||[]).forEach(stk => {
+    html += `<div class="mat-item sticker-item" draggable="true"
+      data-type="sticker" data-value='${JSON.stringify(stk).replace(/'/g,"&#39;")}'
+      style="font-size:28px"
+      ondragstart="handleDragStart(event)">${stk.emoji}</div>`;
+  });
+
+  s.innerHTML = html;
+}
+
+// Drag & Drop
+function handleDragStart(e) {
+  e.dataTransfer.setData('text/plain', JSON.stringify({
+    type: e.target.dataset.type,
+    value: e.target.dataset.value
+  }));
+  e.dataTransfer.effectAllowed = 'copy';
+}
+
+function handleDragOver(e) {
+  e.preventDefault();
+  e.dataTransfer.dropEffect = 'copy';
+}
+
+function handleDrop(e) {
+  e.preventDefault();
+  const canvas = document.getElementById('canvas');
+  const rect = canvas.getBoundingClientRect();
+  const scaleX = 430 / rect.width;
+  const scaleY = 300 / rect.height;
+  const x = (e.clientX - rect.left) * scaleX - 40;
+  const y = (e.clientY - rect.top) * scaleY - 40;
+
+  try {
+    const data = JSON.parse(e.dataTransfer.getData('text/plain'));
+    addElement(data.type, JSON.parse(data.value), Math.max(0,x), Math.max(0,y));
+  } catch(ex) {}
+}
+
+function addElement(type, value, x, y) {
+  const canvas = document.getElementById('canvas');
+  const el = document.createElement('div');
+  el.className = 'canvas-element';
+  el.id = 'el-' + (++elCounter);
+  el.style.left = x + 'px';
+  el.style.top = y + 'px';
+  el.dataset.type = type;
+  el.draggable = true;
+
+  // Delete button
+  const delBtn = document.createElement('button');
+  delBtn.className = 'btn btn-danger delete-btn';
+  delBtn.textContent = '×';
+  delBtn.onclick = (ev) => { ev.stopPropagation(); el.remove(); if(selectedEl===el)selectedEl=null; };
+  el.appendChild(delBtn);
+
+  if (type === 'background') {
+    canvas.style.background = value.css || value;
+    return; // background is not an element on canvas
+  }
+
+  if (type === 'stamp') {
+    el.style.width = '70px';
+    el.style.height = '85px';
+    el.innerHTML += `<div style="border:3px dashed ${value.color};padding:6px;text-align:center;font-size:9px;color:${value.color};border-radius:2px;background:#fff;width:100%;height:100%"><div style="font-size:20px">📮</div><div style="font-weight:bold">${value.text}</div></div>`;
+    el.dataset.style = value.color;
+    el.dataset.content = value.text;
+  }
+
+  if (type === 'postmark') {
+    el.style.width = '70px';
+    el.style.height = '70px';
+    el.innerHTML += `<div style="border:3px solid ${value.color};border-radius:50%;width:100%;height:100%;display:flex;align-items:center;justify-content:center;text-align:center;font-size:8px;color:${value.color};font-weight:bold;line-height:1.2;opacity:0.7">${value.text}</div>`;
+    el.dataset.style = value.color;
+    el.dataset.content = value.text;
+  }
+
+  if (type === 'sticker') {
+    const sz = 60;
+    el.style.width = sz + 'px';
+    el.style.height = sz + 'px';
+    el.style.fontSize = sz + 'px';
+    el.style.lineHeight = '1';
+    el.style.textAlign = 'center';
+    el.textContent = value.emoji;
+    el.dataset.content = value.emoji;
+  }
+
+  // Click to select
+  el.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    if (selectedEl) selectedEl.classList.remove('selected');
+    selectedEl = el;
+    el.classList.add('selected');
+  });
+
+  // Drag within canvas
+  el.addEventListener('dragstart', (ev) => {
+    ev.dataTransfer.setData('text/plain', 'move:' + el.id);
+    ev.dataTransfer.effectAllowed = 'move';
+    el._dragX = ev.clientX - el.offsetLeft;
+    el._dragY = ev.clientY - el.offsetTop;
+  });
+
+  el.addEventListener('dragend', (ev) => {
+    const canvasRect = canvas.getBoundingClientRect();
+    const scaleX = 430 / canvasRect.width;
+    const scaleY = 300 / canvasRect.height;
+    el.style.left = Math.max(0, Math.min(430 - el.offsetWidth, (ev.clientX - el._dragX - canvasRect.left) * scaleX)) + 'px';
+    el.style.top = Math.max(0, Math.min(300 - el.offsetHeight, (ev.clientY - el._dragY - canvasRect.top) * scaleY)) + 'px';
+  });
+
+  canvas.appendChild(el);
+
+  // Auto-select new element
+  if (selectedEl) selectedEl.classList.remove('selected');
+  selectedEl = el;
+  el.classList.add('selected');
+}
+
+// Canvas click to deselect
+document.getElementById('canvas').addEventListener('click', () => {
+  if (selectedEl) { selectedEl.classList.remove('selected'); selectedEl = null; }
+});
+
+// Keyboard delete
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Delete' || e.key === 'Backspace') {
+    if (selectedEl && document.activeElement === document.body) {
+      selectedEl.remove();
+      selectedEl = null;
+    }
+  }
+});
+
+function clearCanvas() {
+  const canvas = document.getElementById('canvas');
+  canvas.querySelectorAll('.canvas-element').forEach(el => el.remove());
+  canvas.style.background = '#fff';
+  selectedEl = null;
+}
+
+// Drop on canvas for moving elements
+document.getElementById('canvas').addEventListener('dragover', (e) => {
+  e.preventDefault();
+  const dt = e.dataTransfer;
+  if (dt.types.includes('text/plain')) {
+    try {
+      const raw = dt.getData('text/plain');
+      if (raw.startsWith('move:')) {
+        e.dataTransfer.dropEffect = 'move';
+        return;
+      }
+    } catch(ex) {}
+  }
+  e.dataTransfer.dropEffect = 'copy';
+});
+
+document.getElementById('canvas').addEventListener('drop', function(e) {
+  e.preventDefault();
+  try {
+    const raw = e.dataTransfer.getData('text/plain');
+    if (raw.startsWith('move:')) {
+      // Move within canvas - handled by dragend
+      return;
+    }
+    // New element drop
+    handleDrop(e);
+  } catch(ex) { handleDrop(e); }
+});
+
+async function savePostcard() {
+  const canvas = document.getElementById('canvas');
+  const elements = [];
+  const canvasRect = canvas.getBoundingClientRect();
+  const scaleX = 430 / canvasRect.width;
+  const scaleY = 300 / canvasRect.height;
+
+  canvas.querySelectorAll('.canvas-element').forEach(el => {
+    elements.push({
+      type: el.dataset.type,
+      x: parseFloat(el.style.left),
+      y: parseFloat(el.style.top),
+      width: parseFloat(el.style.width) || 80,
+      height: parseFloat(el.style.height) || 80,
+      content: el.dataset.content || '',
+      style: el.dataset.style || '',
+      color: '#333',
+      fontSize: 16,
+      rotation: 0
+    });
+  });
+
+  const payload = {
+    background: canvas.style.background || '#fff',
+    message: document.getElementById('message').value.trim(),
+    author: document.getElementById('author').value.trim(),
+    elements: elements
+  };
+
+  try {
+    const res = await fetch(`/api/my/postcard${apiUserParam()}`, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    if (res.ok) {
+      alert('明信片已保存！\n\nURL: ' + data.content_url);
+    } else {
+      alert('保存失败: ' + JSON.stringify(data));
+    }
+  } catch(e) {
+    alert('保存失败: ' + e.message);
+  }
+}
+
+loadMaterials();
+</script>
+</body>
+</html>
