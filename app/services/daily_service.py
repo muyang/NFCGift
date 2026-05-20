@@ -41,7 +41,8 @@ async def get_daily_content(db: AsyncSession) -> dict:
 
 
 async def set_daily_feed(
-    db: AsyncSession, feed_date: date, content_id: uuid.UUID, theme: str = ""
+    db: AsyncSession, feed_date: date, content_id: uuid.UUID, theme: str = "",
+    target_tags: str = "",
 ) -> DailyFeed:
     result = await db.execute(
         select(DailyFeed).where(DailyFeed.date == feed_date)
@@ -51,8 +52,9 @@ async def set_daily_feed(
     if feed:
         feed.content_id = content_id
         feed.theme = theme
+        feed.target_tags = target_tags or None
     else:
-        feed = DailyFeed(date=feed_date, content_id=content_id, theme=theme)
+        feed = DailyFeed(date=feed_date, content_id=content_id, theme=theme, target_tags=target_tags or None)
         db.add(feed)
 
     await db.commit()

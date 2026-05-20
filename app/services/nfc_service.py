@@ -49,7 +49,14 @@ async def resolve_nfc(db: AsyncSession, nfc_id: str) -> dict:
         daily = daily_result.scalar_one_or_none()
         content = None
         if daily:
-            content = await db.get(Content, daily.content_id)
+            if daily.target_tags:
+                targeted_ids = [t.strip() for t in daily.target_tags.split(",") if t.strip()]
+                if nfc_id not in targeted_ids:
+                    content = None  # 该标签不在目标列表
+                else:
+                    content = await db.get(Content, daily.content_id)
+            else:
+                content = await db.get(Content, daily.content_id)
         result = {
             "nfc_id": nfc_id,
             "uid": tag.uid,
@@ -97,7 +104,7 @@ async def bind_nfc(
     db: AsyncSession, nfc_id: str, mode: str, content_id: Optional[uuid.UUID] = None,
     url: Optional[str] = None, user_id: Optional[uuid.UUID] = None
 ) -> NFCBinding:
-    if not content_id and not url:
+    if not content_id and not url and mode != "daily":
         raise ValueError("Either content_id or url must be provided")
 
     tag = await db.get(NFCTag, nfc_id)
@@ -138,7 +145,6 @@ async def bind_nfc(
         db.add(binding)
 
     await db.commit()
-    await db.refresh(binding)
     await cache.cache_delete(f"nfc:{nfc_id}")
     return binding
 

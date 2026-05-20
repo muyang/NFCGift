@@ -37,7 +37,7 @@ class NFCBindResponse(BaseModel):
     id: UUID
     nfc_id: str
     mode: str
-    content_id: UUID
+    content_id: Optional[UUID] = None
     created_at: datetime
 
     model_config = {"from_attributes": True}

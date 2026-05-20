@@ -1,7 +1,9 @@
 import uuid
 from datetime import date as date_type
 
-from sqlalchemy import String, Date, ForeignKey
+from typing import Optional
+
+from sqlalchemy import String, Date, ForeignKey, Text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -19,3 +21,4 @@ class DailyFeed(Base):
         UUID(as_uuid=True), ForeignKey("contents.id")
     )
     theme: Mapped[str] = mapped_column(String(64), default="")
+    target_tags: Mapped[Optional[str]] = mapped_column(Text, nullable=True, default=None)

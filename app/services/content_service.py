@@ -28,7 +28,6 @@ async def create_content(
     )
     db.add(content)
     await db.commit()
-    await db.refresh(content)
     return content
 
 
@@ -59,7 +58,6 @@ async def update_content(
         if value is not None:
             setattr(content, key, value)
     await db.commit()
-    await db.refresh(content)
     return content
 
 

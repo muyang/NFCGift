@@ -17,6 +17,10 @@ input, select, textarea { width:100%; padding:10px; margin-bottom:10px; backgrou
 .content-pick { max-height:240px; overflow-y:auto; margin-bottom:10px; }
 .pick-item { display:flex; align-items:center; gap:10px; padding:10px; background:#222; border:2px solid transparent; border-radius:8px; margin-bottom:6px; cursor:pointer; }
 .pick-item.selected { border-color:#667eea; background:rgba(102,126,234,0.1); }
+.tag-pick { max-height:160px; overflow-y:auto; margin-bottom:10px; display:flex; flex-wrap:wrap; gap:6px; }
+.tag-chip { display:inline-block; padding:6px 12px; background:#222; border:1px solid #333; border-radius:20px; font-size:12px; cursor:pointer; white-space:nowrap; }
+.tag-chip.selected { border-color:#667eea; background:rgba(102,126,234,0.2); color:#fff; }
+.tag-chip .mono { font-family:monospace; font-size:11px; }
 .pick-icon { font-size:22px; }
 .pick-info { flex:1; }
 .pick-info h4 { font-size:13px; }
@@ -44,12 +48,16 @@ input, select, textarea { width:100%; padding:10px; margin-bottom:10px; backgrou
     <input type="text" id="feedTheme" placeholder="如: 美好的一天">
     <label>选择内容</label>
     <div class="content-pick" id="contentPick">加载内容...</div>
+    <label>目标标签 <span style="font-weight:400;color:#888">（留空=广播给所有daily标签）</span></label>
+    <div class="tag-pick" id="tagPick">加载标签...</div>
+    <p style="font-size:11px;color:#666;margin-top:-6px;margin-bottom:6px" id="tagCount"></p>
     <button class="btn" onclick="setDaily()">设置推送</button>
   </div>
 </div>
 
 <script>
 let selectedContentId = null;
+let selectedTagIds = new Set();
 
 async function loadToday() {
   const res = await fetch('/api/daily');
@@ -84,12 +92,48 @@ function selectContent(id) {
   document.getElementById('cpick-'+id).classList.add('selected');
 }
 
+async function loadTags() {
+  try {
+    const res = await fetch('/api/admin/chips?limit=200');
+    const chips = await res.json();
+    if (chips.length === 0) {
+      document.getElementById('tagPick').innerHTML = '<span style="color:#666;font-size:12px">暂无可用标签</span>';
+      return;
+    }
+    // Show only tags with status in_stock, sold, or bound (not disabled)
+    const available = chips.filter(c => c.status !== 'disabled');
+    document.getElementById('tagPick').innerHTML = available.map(c => `
+      <span class="tag-chip" id="tagchip-${c.id}" onclick="toggleTag('${c.id}')">
+        <span class="mono">${c.id}</span>
+      </span>
+    `).join('');
+    document.getElementById('tagCount').textContent = selectedTagIds.size > 0 ? `已选 ${selectedTagIds.size} 个标签` : '';
+  } catch(e) {
+    document.getElementById('tagPick').innerHTML = '<span style="color:#f44;font-size:12px">加载失败</span>';
+  }
+}
+
+function toggleTag(id) {
+  if (selectedTagIds.has(id)) {
+    selectedTagIds.delete(id);
+    document.getElementById('tagchip-' + id).classList.remove('selected');
+  } else {
+    selectedTagIds.add(id);
+    document.getElementById('tagchip-' + id).classList.add('selected');
+  }
+  document.getElementById('tagCount').textContent = selectedTagIds.size > 0 ? `已选 ${selectedTagIds.size} 个标签` : '';
+}
+
 async function setDaily() {
   const date = document.getElementById('feedDate').value;
   const theme = document.getElementById('feedTheme').value;
   if (!date || !selectedContentId) { alert('请选择日期和内容'); return; }
   try {
-    const res = await fetch(`/api/admin/daily?date=${date}&content_id=${selectedContentId}&theme=${encodeURIComponent(theme)}`, { method:'POST' });
+    let url = `/api/admin/daily?date=${date}&content_id=${selectedContentId}&theme=${encodeURIComponent(theme)}`;
+    if (selectedTagIds.size > 0) {
+      url += `&target_tags=${encodeURIComponent([...selectedTagIds].join(','))}`;
+    }
+    const res = await fetch(url, { method:'POST' });
     if (!res.ok) throw new Error('设置失败');
     alert('每日推送设置成功!');
     loadToday();
@@ -99,6 +143,7 @@ async function setDaily() {
 document.getElementById('feedDate').value = new Date().toISOString().split('T')[0];
 loadToday();
 loadContents();
+loadTags();
 </script>
 </body>
 </html>

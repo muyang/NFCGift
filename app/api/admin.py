@@ -226,9 +226,10 @@ async def set_daily(
     date: str,
     content_id: UUID,
     theme: str = "",
+    target_tags: str = "",
     db: AsyncSession = Depends(get_db),
 ):
     from datetime import date as date_type
     feed_date = date_type.fromisoformat(date)
-    feed = await daily_service.set_daily_feed(db, feed_date, content_id, theme)
+    feed = await daily_service.set_daily_feed(db, feed_date, content_id, theme, target_tags)
     return {"id": str(feed.id), "date": feed.date.isoformat(), "theme": feed.theme}

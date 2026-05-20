@@ -11,7 +11,7 @@ from app.models.content import Content
 from app.models.nfc_binding import NFCBinding
 from app.models.user import User
 from app.models.user_upload import UserUpload
-from app.services import content_service, pair_service, upload_service
+from app.services import content_service, nfc_service, pair_service, upload_service
 from app.schemas.admin import UserCreateRequest, UserResponse, MyFileResponse, TextContentRequest, PostcardSaveRequest
 
 router = APIRouter(prefix="/api/my", tags=["my"])
@@ -144,6 +144,58 @@ async def delete_file(
     if not ok:
         raise HTTPException(status_code=404, detail="File not found")
     return {"status": "deleted"}
+
+
+# --- Push ---
+@router.post("/push")
+async def push_to_nfc(
+    to_nfc_id: str = Form(...),
+    user_id: UUID = Form(...),
+    title: str = Form(""),
+    file: UploadFile = File(...),
+    request: Request = None,
+    db: AsyncSession = Depends(get_db),
+):
+    from app.config import settings
+
+    # 1. Store file
+    import uuid as _uuid
+    fid = _uuid.uuid4()
+    ext = file.filename.rsplit(".", 1)[-1] if file.filename and "." in file.filename else "mp4"
+    stored_name = f"{fid}.{ext}"
+
+    os.makedirs(settings.upload_dir, exist_ok=True)
+    file_path = os.path.join(settings.upload_dir, stored_name)
+    content_bytes = await file.read()
+    with open(file_path, "wb") as f:
+        f.write(content_bytes)
+
+    base_url = str(request.base_url).rstrip("/") + "/" if request else settings.cdn_base_url.rstrip("/") + "/"
+    content_url = f"{base_url}uploads/{stored_name}"
+
+    # 2. Create content record
+    content_type = "video"
+    if file.content_type and "image" in file.content_type:
+        content_type = "image"
+
+    content = await content_service.create_content(
+        db, type=content_type, title=title, cover_url="", content_url=content_url,
+        category="push", is_official=False, created_by=user_id,
+    )
+
+    # 3. Bind NFC tag to this content
+    binding = await nfc_service.bind_nfc(
+        db, nfc_id=to_nfc_id, mode="gift", content_id=content.id, user_id=user_id
+    )
+
+    return {
+        "id": str(content.id),
+        "title": content.title,
+        "content_url": content.content_url,
+        "to_nfc_id": to_nfc_id,
+        "mode": binding.mode,
+        "created_at": content.created_at.isoformat() if content.created_at else None,
+    }
 
 
 # --- Text Content ---
